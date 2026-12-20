@@ -2,7 +2,7 @@
 
 > Herda a Constituição (`C:\Workspace\CLAUDE.md`) e o steering (`C:\Workspace\.claude\rules\`).
 > Projeto de infraestrutura (só `guard.js` do proxy e testes em JS; fora do Quality Gate do Sonar, ADR-0001 item 9): aplicam-se Art. I, IV, V, VI, X e XI.
-> Spec: `docs/specs/001-implantacao-grafana/` · ADRs **aceitos** em 2026-11-17: `docs/adr/0001`, `0002`, `0003`, `0004`.
+> Spec: `docs/specs/001-implantacao-grafana/summary.md` · ADRs **aceitos** em 2026-11-17: `docs/adr/0001`, `0002`, `0003`, `0004`.
 
 > Índice rápido: `docs/INDEX.md` · Referência (produto, stack, estrutura de arquivos, datasource/Graylog, regras detalhadas): `docs/reference.md`.
 

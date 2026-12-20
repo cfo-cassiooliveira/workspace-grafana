@@ -52,7 +52,7 @@ logs do Graylog não respondem "a API está no ar agora?" e não guardam série 
   escala ou o `-p` mudarem (o nome deixava de resolver e `probe_success` virava 0, igual a "API fora do ar"). Os composes de `cadastro` e `legado`
   agora dão à API o alias de rede único `cadastro-api`/`legado-api` na rede default de cada projeto, e os alvos o usam. Mitigação residual de
   diagnóstico (continua válida): o blackbox só zera `probe_ip_addr_hash` quando o DNS não resolve (medido: `0`; resolvido = hash > 0); então **hash 0 = problema de nome/DNS; hash > 0 e `probe_success`
-  0 = API fora**. O alerta da T17 deve distinguir os dois (tasks.md, T17), e o `smoke-metrics.sh` prova a distinção com alvos
+  0 = API fora**. O alerta da T17 deve distinguir os dois (T17 da spec 001), e o `smoke-metrics.sh` prova a distinção com alvos
   falsos numa instância descartável do Prometheus (as séries e regras reais não recebem `project="smoke"`).
 - **Logs de Prometheus e blackbox não vão ao Graylog** (Art. VI.1): hoje ficam só no `docker logs`. Decisão consciente de não
   criar driver GELF/stream agora (componentes de infraestrutura, sem dado pessoal, sem consumidor); **a avaliar depois**,

@@ -4,7 +4,7 @@
 
 Grafana OSS 13.3.1 em Docker, com login único pelo Keycloak e dashboards/alertas **como código**, lendo os logs que os
 projetos já enviam ao [Graylog](https://github.com/cfo-cassiooliveira/graylog). Decisões: [ADR-0001](docs/adr/0001-stack-grafana-oss.md) e
-[ADR-0002](docs/adr/0002-sso-keycloak-grafana.md). Especificação: [docs/specs/001-implantacao-grafana](docs/specs/001-implantacao-grafana/spec.md).
+[ADR-0002](docs/adr/0002-sso-keycloak-grafana.md). Especificação: [resumo da spec 001](docs/specs/001-implantacao-grafana/summary.md).
 
 > Estado: T01-T15, T17, T20, T22 e T23 entregues e T16 (fechamento) concluída; ADRs 0001-0004 **aceitos** (0005, observabilidade do RabbitMQ, proposto) pelo responsável técnico em 2026-11-17 (T21, scrape de Keycloak/SonarQube, segue fora da v1).
 > **OpenSearch somente leitura (T23, ADR-0004)**: o Grafana lê o OpenSearch só pelo `opensearch-proxy` (nginx + njs, allowlist estrita). Escrita e leitura fora do index pattern ficam negadas ao Viewer; sobram riscos residuais medidos (seção do datasource e ADR-0004).
