@@ -1,0 +1,16 @@
+# Telemetria do Claude Code (spec 002, ADR-0006). Requer a telemetria de pé antes (docker-compose.telemetry.yml na raiz):
+# ela cria a rede `telemetry-metrics` (nome fixo, `internal: true`), onde ficam só o Collector (:8888, :8889) e o Tempo
+# (:3200). Uso (da raiz do projeto):
+#   docker compose -f prometheus/docker-compose.metrics.yml -f prometheus/docker-compose.claude.yml up -d
+# Arquivo separado, como o docker-compose.rabbitmq.yml: rede externa ausente faria o `up` inteiro falhar. Nenhuma porta
+# nova no host. Atenção: subir SEM este arquivo recria o Prometheus fora da rede e os jobs claude-code, otel-collector e
+# tempo ficam up == 0.
+services:
+  prometheus:
+    networks:
+      telemetry-metrics: {}
+
+networks:
+  telemetry-metrics:
+    name: telemetry-metrics
+    external: true

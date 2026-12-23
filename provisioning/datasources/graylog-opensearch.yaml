@@ -17,7 +17,7 @@ datasources:
       # Mitigação do risco residual do ADR-0001: só os índices dos index sets de aplicação do Graylog, todos gravados
       # depois do pipeline de mascaramento LGPD. Ficam de fora gl-events/gl-system-events (internos do Graylog),
       # top_queries-* e .plugins-* (internos do OpenSearch). Index set novo no Graylog exige incluir o prefixo aqui.
-      database: "cadastro_*,legado_*,keycloak_*,sonarqube_*,grafana_*,graylog_*"
+      database: "cadastro_*,legado_*,keycloak_*,sonarqube_*,grafana_*,graylog_*,claudecode_*"
       timeField: timestamp
       logMessageField: message
       logLevelField: level

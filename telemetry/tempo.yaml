@@ -1,0 +1,40 @@
+# Grafana Tempo 3.1 em modo monolítico (target all, sem Kafka): backend de traces da telemetria do Claude Code
+# (spec 002, ADR-0006). Recebe só do OpenTelemetry Collector, pela rede interna "traces"; o Grafana lê pela mesma rede.
+target: all
+stream_over_http_enabled: true
+
+server:
+  http_listen_port: 3200
+  grpc_listen_port: 9095
+  log_level: info
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+
+# Retenção (RN-04): no Tempo 3 o compactor deu lugar ao par backend-scheduler/backend-worker, e a retenção é
+# configurada nos dois.
+backend_scheduler:
+  provider:
+    compaction:
+      compaction:
+        block_retention: 720h
+
+backend_worker:
+  compaction:
+    block_retention: 720h
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+
+# Sem gerador de métricas a partir dos spans: nada no dashboard usa (YAGNI) e ele exigiria remote write no Prometheus.
+usage_report:
+  reporting_enabled: false

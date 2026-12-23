@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Teste estático do repositório: sintaxe/shellcheck dos .sh, ausência de segredos, .env ignorado,
 # comportamento do generate-env.sh (0600, não sobrescreve, valores aleatórios), isolamento do opensearch-proxy no
-# compose/datasource e testes do guard.js. Roda sem stack de pé; não prova o comportamento em execução.
+# compose/datasource, testes do guard.js e configuração da telemetria do Claude Code. Roda sem stack de pé; não prova o comportamento em execução.
 # Uso: ./scripts/lint-repo.sh   (sai com código != 0 se algo falhar)
 set -euo pipefail
 
@@ -92,6 +92,15 @@ printf 'KC_GRAFANA_CLIENT_SECRET=outro-valor\n' > "$tmp/sso/keycloak/.env"
 (cd "$tmp/sso/grafana" && ./scripts/generate-env.sh >/dev/null)
 check "segredo do SSO existente não é sobrescrito" test "$(get_var KC_GRAFANA_CLIENT_SECRET "$tmp/sso/grafana/.env")" = "lint-fake-secret-123"
 
+# 5b'. Token do input OpenTelemetry (spec 002): copiado de ../graylog/.env num .env que já existe, sem aparecer na saída.
+mkdir -p "$tmp/sso/graylog"
+printf 'OTEL_INPUT_TOKEN=lint-fake-otel-token-456\r\n' > "$tmp/sso/graylog/.env"
+otel_out="$(cd "$tmp/sso/grafana" && ./scripts/generate-env.sh)"
+check "OTEL_INPUT_TOKEN copiado do graylog para um .env existente (sem CR)" test "$(get_var OTEL_INPUT_TOKEN "$tmp/sso/grafana/.env")" = "lint-fake-otel-token-456"
+check "generate-env.sh não imprime o token do OpenTelemetry" test "${otel_out#*lint-fake-otel-token-456}" = "$otel_out"
+(cd "$tmp/sso/grafana" && ./scripts/generate-env.sh >/dev/null)
+check "OTEL_INPUT_TOKEN não é duplicado nem sobrescrito" test "$(grep -c '^OTEL_INPUT_TOKEN=' "$tmp/sso/grafana/.env")" = 1
+
 # Cenário "env ausente" da spec (H1): sem as variáveis o compose deve falhar dizendo qual definir no .env.
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   : > "$tmp/empty.env"
@@ -108,11 +117,13 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
     check "compose sem .env falha pedindo $var" grep -qF "defina $var no .env" <<<"$out"
     [[ "$CHECK_OK" == 1 ]] || printf '   saída do compose (só nomes de variáveis, sem valores):\n%s\n' "$(head -c 600 <<<"$out" | sed 's/^/     /')"
   done
+  out="$(env -u OTEL_INPUT_TOKEN docker compose -f docker-compose.telemetry.yml --env-file "$empty_env" config 2>&1 || true)"
+  check "compose da telemetria sem .env falha pedindo OTEL_INPUT_TOKEN" grep -qF "defina OTEL_INPUT_TOKEN no .env" <<<"$out"
 fi
 
 # 5c. .env.example lista exatamente as variáveis que o generate-env.sh gera (sem valores).
 example_vars="$(sed -n 's/^\([A-Z_]*\)=.*/\1/p' .env.example | sort | tr '\n' ' ')"
-expected_vars="$(printf '%s\n' GRAFANA_ADMIN_USER GRAFANA_ADMIN_PASSWORD GF_SECURITY_SECRET_KEY KC_GRAFANA_CLIENT_SECRET | sort | tr '\n' ' ')"
+expected_vars="$(printf '%s\n' GRAFANA_ADMIN_USER GRAFANA_ADMIN_PASSWORD GF_SECURITY_SECRET_KEY KC_GRAFANA_CLIENT_SECRET OTEL_INPUT_TOKEN | sort | tr '\n' ' ')"
 check ".env.example com os nomes das variáveis do generate-env.sh" test "$example_vars" = "$expected_vars"
 check ".env.example sem valores" bash -c "! grep -qE '^[A-Z_]+=.+' .env.example"
 
@@ -140,6 +151,10 @@ elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 else
   echo "AVISO testes do guard.js não rodaram (sem Node nem Docker)."
 fi
+
+# 8. Telemetria do Claude Code (spec 002): configuração do Collector, do Tempo e do compose.
+check "configuração da telemetria (tests/telemetry/telemetry-config.test.sh)" bash -c "./tests/telemetry/telemetry-config.test.sh >/dev/null"
+[[ "$CHECK_OK" == 1 ]] || ./tests/telemetry/telemetry-config.test.sh 2>&1 | grep -E '^(FALHA|AVISO)' | sed 's/^/     /' || true
 
 if [[ $fail -ne 0 ]]; then echo "lint-repo: REPROVADO"; exit 1; fi
 echo "lint-repo: APROVADO"

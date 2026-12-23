@@ -87,7 +87,12 @@ jobs:
       # ausente no runner: usa-se um valor aleatório descartável.
       - run: ./scripts/generate-env.sh
       - run: echo "KC_GRAFANA_CLIENT_SECRET=$(openssl rand -hex 16)" >> .env
+      # Token do input OpenTelemetry vem do projeto graylog, ausente no runner: valor aleatório descartável.
+      - run: echo "OTEL_INPUT_TOKEN=$(openssl rand -hex 24)" >> .env
       # config não cria redes nem sobe containers: as redes externas não precisam existir.
       - run: docker compose config -q
       - run: docker compose -f docker-compose.yml -f docker-compose.graylog.yml config -q
       - run: docker compose -f prometheus/docker-compose.metrics.yml config -q
+      - run: docker compose -f docker-compose.telemetry.yml config -q
+      - run: docker compose -f docker-compose.yml -f docker-compose.traces.yml config -q
+      - run: docker compose -f prometheus/docker-compose.metrics.yml -f prometheus/docker-compose.claude.yml config -q

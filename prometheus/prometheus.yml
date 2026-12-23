@@ -1,4 +1,4 @@
-# Prometheus do Workspace (ADR-0003): health check das APIs por blackbox; métricas do RabbitMQ (ADR-0005). Keycloak/SonarQube ficam para a T21.
+# Prometheus do Workspace (ADR-0003): health check das APIs por blackbox; métricas do RabbitMQ (ADR-0005); telemetria do Claude Code (spec 002). Keycloak/SonarQube ficam para a T21.
 global:
   scrape_interval: 15s
   scrape_timeout: 10s
@@ -47,3 +47,23 @@ scrape_configs:
     static_configs:
       - targets: ["log-shipper:2020"]
         labels: {project: rabbitmq}
+
+  # Telemetria do Claude Code (spec 002, ADR-0006): métricas de uso que o OpenTelemetry Collector expõe (:8889), métricas
+  # internas do Collector (:8888: fila, descartes, falhas de exportação) e do Tempo (:3200). Pela rede interna
+  # telemetry-metrics, que só entra no Prometheus com o override prometheus/docker-compose.claude.yml. Com o override fora,
+  # os três alvos ficam up == 0; os contadores do Claude Code ficam 8 dias no Collector (metric_expiration) e voltam
+  # inteiros no scrape seguinte, porque são cumulativos.
+  - job_name: claude-code
+    static_configs:
+      - targets: ["otel-collector:8889"]
+        labels: {project: claude-code}
+
+  - job_name: otel-collector
+    static_configs:
+      - targets: ["otel-collector:8888"]
+        labels: {project: claude-code}
+
+  - job_name: tempo
+    static_configs:
+      - targets: ["tempo:3200"]
+        labels: {project: claude-code}

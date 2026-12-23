@@ -1,0 +1,20 @@
+{
+  "uid": "fixture-query-type-tempo",
+  "title": "Claude Code - Fixture ruim de traces",
+  "description": "Fixture ruim: o Tempo só aceita busca TraceQL (queryType traceql).",
+  "schemaVersion": 42,
+  "editable": false,
+  "tags": ["fixture"],
+  "templating": {"list": []},
+  "annotations": {"list": []},
+  "panels": [
+    {
+      "type": "nodeGraph",
+      "title": "Mapa de serviços",
+      "datasource": {"type": "tempo", "uid": "tempo"},
+      "targets": [
+        {"refId": "A", "queryType": "serviceMap"}
+      ]
+    }
+  ]
+}
