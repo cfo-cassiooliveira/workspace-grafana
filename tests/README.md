@@ -13,6 +13,9 @@ Infraestrutura sem código de aplicação: a qualidade vem de testes estáticos 
 | `scripts/lint-dashboards.sh` | local/CI | regras dos JSON de dashboards (uid, datasource, painéis proibidos); `--self-test` prova que o bom passa e cada `bad-<regra>.json` falha | T05 |
 | `tests/fixtures/dashboards/` | lint | `good/` (aprovado), `bad/bad-<regra>.json` (um por regra) e `duplicate/` (uid repetido) | T05 |
 | `tests/fixtures/gelf/` | smoke | logs GELF sintéticos (`__RUN_ID__` trocado por execução, sem dado pessoal) | T07 |
+| `tests/telemetry/telemetry-config.test.sh` | local/CI (via `lint-repo.sh`) | Collector: lista de permitidos sem conteúdo nem identidade, só OTLP/HTTP, fila em disco, `_total`; Tempo 720 h; compose (digests, só `127.0.0.1:4318`, hardening, rotação de logs, redes `internal`); jobs do Prometheus; datasource Tempo; `otelcol validate` | spec 002 |
+| `scripts/smoke-telemetry.sh` | local | evento, span e métrica sintéticos com os atributos proibidos: ausentes no Graylog, no Tempo e no Prometheus; input do Graylog recusa sem token, token errado e sem TLS; `--queue`: entrega única depois de o Graylog voltar | spec 002 |
+| `tests/dashboards/claude-code-weekly.test.sh` | local/CI | dashboard da revisão semanal: só agregações e datasources provisionados, sem campo de conteúdo/identidade, smoke excluído, cobertura dos painéis, contadores do Collector com `_total`, títulos e colunas para celular | spec 002 |
 | `scripts/e2e.sh` (Playwright) | `tests/e2e/` | login por role (viewer/editor/admin com OTP), negação sem role, anônimo, logout, sessão, CSP, axe, screenshots 390/820/1440 e varredura 320-1920; Keycloak + Grafana, sem Graylog | T15 |
 
 Rode antes de cada entrega: `./scripts/lint-repo.sh`. O `shellcheck` é usado se instalado; senão, via Docker

@@ -40,14 +40,14 @@ test('msearch without any index (header or URL) is denied', async () => {
 });
 
 test('index tokens outside the prefixes are denied', async () => {
-  for (const idx of ['other_*', 'cadastro', '*', '_all', 'gl-events_1', 'cadastro_1,secret_1', '../cadastro_1']) {
+  for (const idx of ['other_*', 'cadastro', '*', '_all', 'gl-events_1', 'cadastro_1,secret_1', '../cadastro_1', 'claude_0', 'claudecodex_0']) {
     const res = await search({ index: idx });
     assert.equal(res.status, 403, idx);
   }
 });
 
 test('every configured prefix is accepted, list or array', async () => {
-  for (const p of ['cadastro', 'legado', 'keycloak', 'sonarqube', 'grafana', 'graylog']) {
+  for (const p of ['cadastro', 'legado', 'keycloak', 'sonarqube', 'grafana', 'graylog', 'claudecode']) {
     assert.equal((await search({ index: `${p}_0` })).status, 200, p);
   }
   assert.equal((await search({ index: ['cadastro_1', 'legado_2'] })).status, 200);

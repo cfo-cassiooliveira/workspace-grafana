@@ -45,6 +45,8 @@ expect "GET /<pattern>/_mapping" "$(status GET '/cadastro_*/_mapping')" 200
 expect "GET /<pattern>/_field_caps" "$(status GET '/cadastro_*,legado_*/_field_caps?fields=*')" 200
 expect "POST /_msearch com índices do pattern" "$(msearch $'{"index":"cadastro_*,legado_*"}\n{"size":0}\n')" 200
 expect "POST /<pattern>/_msearch (índice só na URL)" "$(msearch $'{}\n{"size":0}\n' '/cadastro_*/_msearch')" 200
+expect "POST /_msearch no index set ClaudeCode (spec 002)" "$(msearch $'{"index":"claudecode_*"}\n{"size":0}\n')" 200
+expect "_msearch com prefixo parecido (claude_*) negado" "$(msearch $'{"index":"claude_*"}\n{"size":0}\n')" 403
 for m in PUT DELETE PATCH; do expect "${m} /cadastro_x bloqueado" "$(status "$m" /cadastro_x '{}')" 403; done
 expect "POST /_bulk bloqueado" "$(status POST /_bulk '{}')" 403
 expect "GET /_cat/indices bloqueado" "$(status GET /_cat/indices)" 403

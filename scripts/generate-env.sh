@@ -5,26 +5,39 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# Segredo do client "grafana" gerado pelo keycloak; copiado sem exibir (nem no argv). Vazio se ainda não existir.
-read_keycloak_secret() {
-  local file="../keycloak/.env"
+# Lê uma variável do .env de um projeto vizinho sem exibir o valor (nem no argv). Vazio se ainda não existir.
+read_sibling_secret() {
+  local file="$1" name="$2"
   [[ -f "$file" ]] || return 0
-  { grep -m1 '^KC_GRAFANA_CLIENT_SECRET=' "$file" || true; } | cut -d= -f2- | tr -d '\r'
+  { grep -m1 "^${name}=" "$file" || true; } | cut -d= -f2- | tr -d '\r'
+}
+
+# Segredos copiados de projetos vizinhos: variável|arquivo de origem|comentário gravado no .env.
+COPIED_SECRETS=(
+  'KC_GRAFANA_CLIENT_SECRET|../keycloak/.env|Segredo do client "grafana" do Keycloak (copiado de ../keycloak/.env).'
+  'OTEL_INPUT_TOKEN|../graylog/.env|Token do input OpenTelemetry do Graylog, usado pelo Collector da telemetria do Claude Code (copiado de ../graylog/.env).'
+)
+
+# Acrescenta ao .env cada segredo copiado que ainda falta; avisa quando a origem também não o tem.
+append_copied_secrets() {
+  local entry name file comment secret
+  for entry in "${COPIED_SECRETS[@]}"; do
+    IFS='|' read -r name file comment <<<"$entry"
+    grep -q "^${name}=." .env && continue
+    secret="$(read_sibling_secret "$file" "$name")"
+    if [[ -n "$secret" ]]; then
+      printf '# %s\n%s=%s\n' "$comment" "$name" "$secret" >> .env
+      echo "${name} copiado de ${file} (valor não exibido)."
+    else
+      echo "AVISO: ${file} não tem ${name}; rode o generate-env.sh de lá e depois este de novo."
+    fi
+  done
 }
 
 if [[ -f .env ]]; then
-  # Não sobrescreve o .env, mas completa o segredo do SSO se ele ainda faltar (ex.: .env anterior ao T06).
-  if ! grep -q '^KC_GRAFANA_CLIENT_SECRET=.' .env; then
-    secret="$(read_keycloak_secret)"
-    if [[ -n "$secret" ]]; then
-      printf '\n# Segredo do client "grafana" do Keycloak (copiado de ../keycloak/.env).\nKC_GRAFANA_CLIENT_SECRET=%s\n' "$secret" >> .env
-      echo ".env já existia; KC_GRAFANA_CLIENT_SECRET copiado de ../keycloak/.env (valor não exibido)."
-    else
-      echo ".env já existe, mas KC_GRAFANA_CLIENT_SECRET falta e ../keycloak/.env não o tem: rode o generate-env.sh do keycloak antes."
-    fi
-  else
-    echo ".env já existe; nada foi alterado. Apague-o para gerar novos segredos."
-  fi
+  # Não sobrescreve o .env, mas completa os segredos copiados que ainda faltarem (ex.: .env anterior ao T06 ou à spec 002).
+  echo ".env já existe; os segredos gerados não foram alterados (apague-o para gerar novos)."
+  append_copied_secrets
   exit 0
 fi
 
@@ -43,13 +56,7 @@ GRAFANA_ADMIN_PASSWORD=$(random 32)
 # Chave de assinatura/cifra de segredos do Grafana (datasources, sessões). Trocá-la invalida segredos salvos.
 GF_SECURITY_SECRET_KEY=$(random 48)
 ENVFILE
-# Segredo do SSO (client "grafana" do Keycloak), copiado sem exibir; ausente se o keycloak ainda não gerou o seu .env.
-secret="$(read_keycloak_secret)"
-if [[ -n "$secret" ]]; then
-  printf '# Segredo do client "grafana" do Keycloak (copiado de ../keycloak/.env).\nKC_GRAFANA_CLIENT_SECRET=%s\n' "$secret" >> .env
-else
-  echo "AVISO: ../keycloak/.env não tem KC_GRAFANA_CLIENT_SECRET; rode o generate-env.sh do keycloak e depois este de novo."
-fi
+append_copied_secrets
 chmod 600 .env
 
 echo ".env criado (0600). Usuário break-glass e senha: GRAFANA_ADMIN_USER / GRAFANA_ADMIN_PASSWORD no .env."

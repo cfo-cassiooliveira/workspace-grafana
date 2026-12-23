@@ -1,0 +1,122 @@
+# Telemetria do Claude Code (spec 002, ADR-0006): OpenTelemetry Collector + Grafana Tempo, projeto compose próprio,
+# sempre ligado (restart unless-stopped). Fica na raiz para ler o .env do projeto (OTEL_INPUT_TOKEN).
+# Pré-requisito: Graylog de pé (cria a rede externa "observability") e o generate-env.sh dos dois projetos rodado
+# (token no .env daqui e CA em ../graylog/certs). Uso, na raiz do projeto:
+#   docker compose -f docker-compose.telemetry.yml up -d
+# Métricas no Prometheus: override prometheus/docker-compose.claude.yml. Traces no Grafana: override docker-compose.traces.yml.
+name: grafana-telemetry
+
+# Sempre ligada: log local com rotação (o padrão do Docker cresceria sem limite). A saúde da coleta vai para o Prometheus
+# pelas métricas internas do Collector (fila, descartes, falhas de envio).
+x-logging: &rotated-logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # As duas imagens são distroless e rodam como 10001 sem diretório gravável próprio: este passo único só acerta o
+  # dono dos volumes e sai. Sem rede.
+  volume-init:
+    # Mesmo helper (tag + digest) dos scripts de backup/restore.
+    image: alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+    # Idempotente: só troca o dono de volume novo (root); depois disso o root sem DAC_OVERRIDE não lê o conteúdo.
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        for d in /var/lib/otelcol/queue /var/tempo; do
+          [ "$$(stat -c %u:%g "$$d")" = 10001:10001 ] || chown -R 10001:10001 "$$d"
+          chmod 0700 "$$d"
+        done
+    user: "0:0"
+    network_mode: none
+    volumes:
+      - otel-queue:/var/lib/otelcol/queue
+      - tempo-data:/var/tempo
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
+  otel-collector:
+    # Tag + digest (Art. IV.7). Licença Apache-2.0. Ao atualizar, leia o changelog (configuração e processors) e rode
+    # scripts/smoke-telemetry.sh.
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    user: "10001:10001"
+    environment:
+      OTEL_INPUT_TOKEN: ${OTEL_INPUT_TOKEN:?defina OTEL_INPUT_TOKEN no .env (rode ./scripts/generate-env.sh)}
+    volumes:
+      - ./telemetry/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - otel-queue:/var/lib/otelcol/queue
+      # CA pública do input OpenTelemetry do Graylog (gerada pelo generate-env.sh de lá). Falha cedo se não existir.
+      - type: bind
+        source: ../graylog/certs/otel-ca.pem
+        target: /etc/otelcol-contrib/graylog-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      # Única porta publicada: entrada do Claude Code, só em loopback (RN-05).
+      - "127.0.0.1:4318:4318"
+    networks:
+      - ingest
+      - observability
+      - traces
+      - telemetry-metrics
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
+      tempo:
+        condition: service_started
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    logging: *rotated-logs
+    restart: unless-stopped
+
+  tempo:
+    # Tag + digest (Art. IV.7). Licença AGPL-3.0, uso interno como o Grafana (ADR-0001). Ao atualizar, leia as notas
+    # de migração (o Tempo 3 mudou a configuração da retenção) e rode scripts/smoke-telemetry.sh.
+    image: grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
+    command: ["-config.file=/etc/tempo.yaml"]
+    user: "10001:10001"
+    volumes:
+      - ./telemetry/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    tmpfs:
+      - /tmp
+    networks:
+      - traces
+      - telemetry-metrics
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    logging: *rotated-logs
+    restart: unless-stopped
+
+networks:
+  # Só para publicar a porta 4318 no host (rede internal não publica portas).
+  ingest: {}
+  # Collector -> Graylog (input OpenTelemetry). Criada pelo projeto graylog.
+  observability:
+    name: observability
+    external: true
+  # Collector -> Tempo e Grafana -> Tempo (override docker-compose.traces.yml). Sem saída.
+  traces:
+    name: traces
+    internal: true
+  # Prometheus -> Collector (:8888, :8889) e Tempo (:3200) (override prometheus/docker-compose.claude.yml). Sem saída.
+  telemetry-metrics:
+    name: telemetry-metrics
+    internal: true
+
+volumes:
+  otel-queue:
+  tempo-data:

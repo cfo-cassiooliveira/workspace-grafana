@@ -72,6 +72,27 @@ docs/adr/  docs/specs/      decisões e especificação
 - Prometheus/blackbox usam os aliases de rede `cadastro-api`/`legado-api` (adicionados aos composes de cadastro e legado; o nome de container `cadastro-api-1` muda com projeto/escala): alias ausente gera falha de DNS indistinguível de API fora, exceto por `probe_ip_addr_hash` = 0 (resolvido = hash > 0) (a regra "API fora do ar" da T17 distingue; ADR-0003). Eles ainda não enviam logs ao Graylog.
 - Smoke com `bash -x` vaza a senha do break-glass: nunca use.
 
+## Telemetria do Claude Code (spec 002, T07)
+
+Nomes reais conferidos com o Claude Code 2.1.332, o Collector 0.167.0, o Graylog 7.2.2 e o Tempo 3.1.2 (22/12/2026):
+- **Métricas** (Prometheus): `claude_code_cost_usage_USD_total`, `claude_code_token_usage_tokens_total` (`type` input,
+  output, cacheRead, cacheCreation), `claude_code_active_time_seconds_total`, `claude_code_session_count_total`; rótulos
+  `model`, `query_source` (main, subagent, auxiliary), `agent_name`, `skill_name`, `plugin_name`, `mcp_server_name`. Só
+  as métricas trazem skill e subagente; o `session.id` sai das métricas no Collector (uma série por sessão).
+- **Eventos** (Graylog, stream "Claude Code - Telemetria"): campos `otel_attributes_*` e `otel_resource_attributes_*`, com
+  os pontos trocados por `_` (ex.: `otel_attributes_event_name`, `otel_attributes_cost_usd`). Tipos fixos no index set:
+  `cost_usd` double; `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_creation_tokens` e `duration_ms` long.
+- **Spans** (Tempo): `claude_code.interaction` (`interaction.duration_ms`, `user_prompt_length`), `claude_code.llm_request`,
+  `claude_code.tool`, `claude_code.tool.blocked_on_user`, `claude_code.tool.execution`.
+- **Removido pelo Collector** (visto com `summary: debug` temporário, só nomes): `user.email`, `user.id`, `organization.id`,
+  `prompt`, `prompt_text`, `response`, `tool_parameters`, `tool_input`, `file_path`, `full_command`, `server_name`,
+  `hook_matcher`, `managed_settings.*`, duplicatas `gen_ai.*` e `anthropic.custom_base_url` (pode conter URL). Atributo
+  novo de versão futura também cai até entrar na lista de permitidos de `telemetry/otel-collector.yaml`.
+- **Collector parado**: o Claude Code segue normal (sem erro e sem atraso medido). Métricas internas do Collector com
+  `_total` (`without_type_suffix: false`); contadores de falha só aparecem depois da primeira falha (painel usa `or vector(0)`).
+- **Smoke**: dados sintéticos marcados com `service.version 0.0.0-smoke` e `model smoke-<run>`, excluídos dos painéis; ficam
+  no index set `ClaudeCode` até a retenção (30 dias).
+
 ## Regras detalhadas
 
 - Regras de alerta novas não duplicam os alertas já existentes no Graylog (lista no README). Sem notificação externa na v1: contact point `ui-only` + mute timing `always` + SMTP desligado; um contact point sem integração derruba o provisioning (13.3).

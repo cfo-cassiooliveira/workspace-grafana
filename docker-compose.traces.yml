@@ -1,0 +1,14 @@
+# Traces do Claude Code no Grafana (spec 002, ADR-0006). Requer a telemetria de pé antes (docker-compose.telemetry.yml):
+# ela cria a rede interna `traces`, onde ficam só o Collector, o Tempo e o Grafana. Uso:
+#   docker compose -f docker-compose.yml -f docker-compose.traces.yml up -d
+# Arquivo separado, como o docker-compose.graylog.yml: rede externa ausente faria o `up` inteiro falhar. Nenhuma porta
+# nova no host. Atenção: subir SEM este arquivo recria o Grafana fora da rede e o datasource Tempo fica em erro.
+services:
+  grafana:
+    networks:
+      traces: {}
+
+networks:
+  traces:
+    name: traces
+    external: true

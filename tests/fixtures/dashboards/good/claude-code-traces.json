@@ -1,0 +1,20 @@
+{
+  "uid": "fixture-good-tempo",
+  "title": "Claude Code - Fixture boa de traces",
+  "description": "Fixture válida: busca TraceQL no Tempo, só nome e duração dos traces.",
+  "schemaVersion": 42,
+  "editable": false,
+  "tags": ["fixture"],
+  "templating": {"list": []},
+  "annotations": {"list": []},
+  "panels": [
+    {
+      "type": "table",
+      "title": "Tarefas mais demoradas",
+      "datasource": {"type": "tempo", "uid": "tempo"},
+      "targets": [
+        {"refId": "A", "queryType": "traceql", "query": "{ name = \"claude_code.interaction\" }", "limit": 20}
+      ]
+    }
+  ]
+}

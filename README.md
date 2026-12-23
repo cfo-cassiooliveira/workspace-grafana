@@ -114,6 +114,7 @@ Acesse **http://localhost:3000** (somente `127.0.0.1`). O acesso normal é pelo 
 | `GRAFANA_ADMIN_PASSWORD` | senha do break-glass |
 | `GF_SECURITY_SECRET_KEY` | chave de cifra de segredos do Grafana; trocá-la invalida segredos salvos |
 | `KC_GRAFANA_CLIENT_SECRET` | segredo do client `grafana` no Keycloak (copiado de `../keycloak/.env`; nunca exibido) |
+| `OTEL_INPUT_TOKEN` | token do input OpenTelemetry do Graylog, usado pelo Collector (copiado de `../graylog/.env`; nunca exibido) |
 
 A rotação de `GRAFANA_ADMIN_PASSWORD` é **manual**: o Grafana só aplica `GF_SECURITY_ADMIN_PASSWORD` no primeiro boot do
 banco; depois de mudar o `.env`, redefina a senha na UI ou com `grafana cli admin reset-admin-password` dentro do container.
@@ -271,6 +272,39 @@ docker compose -f prometheus/docker-compose.metrics.yml -f prometheus/docker-com
 - Importação em lote do Cadastro: `cadastro/user-import.json` (`cadastro-user-import`, pasta `cadastro`) mostra prontas, não confirmadas, consumidores, taxa, retry e DLQ das filas `cadastro.user-import-lines*` (vhost `dev`), só com métricas do broker. As taxas de publicação usam a métrica agregada `rabbitmq_queue_exchange_messages_published_total` (não somem quando o publicador desconecta).
 - O mutation check do smoke usa o usuário `smoke-app` (vhost `dev`; senha lida de `../rabbitmq/.env`, só leitura), publica numa fila `smoke-consumer.grafana-*` sem consumidor, confere a regra real e remove a fila. Nunca reinicia o broker.
 
+## Telemetria do Claude Code (spec 002, ADR-0006)
+
+Métricas, eventos e traces (beta) do Claude Code entram por um OpenTelemetry Collector só em `127.0.0.1:4318` e vão para o
+Prometheus (scrape de `:8889`), o Graylog (OTLP/gRPC com TLS e token, index set `ClaudeCode`) e o Tempo (`720h`). O
+Collector só deixa passar uma **lista de permitidos**: texto de prompt, comandos, caminhos, argumentos, mensagens de erro,
+e-mail e ids de conta nunca são gravados. Collector e Tempo ficam no projeto `grafana-telemetry`, sempre ligados, com
+fila em disco para quando o Graylog ou o Tempo estiverem fora.
+
+```bash
+# Pré-requisitos: ../graylog com o .env e certs/ gerados (./scripts/generate-env.sh de lá) e a rede observability criada
+./scripts/generate-env.sh                                   # copia OTEL_INPUT_TOKEN de ../graylog/.env (sem exibir)
+docker compose -f docker-compose.telemetry.yml up -d --wait # Collector + Tempo (sempre ligados; restart unless-stopped)
+docker compose -f prometheus/docker-compose.metrics.yml -f prometheus/docker-compose.claude.yml up -d   # Prometheus na rede telemetry-metrics
+docker compose -f docker-compose.yml -f docker-compose.traces.yml up -d     # Grafana na rede traces (datasource Tempo)
+./scripts/smoke-telemetry.sh [--queue]   # ponta a ponta com dados sintéticos; --queue testa a fila em disco (desconecta o Collector do Graylog)
+./tests/telemetry/telemetry-config.test.sh  # estático: lista de permitidos, digests, hardening, redes, retenção e otelcol validate
+./tests/dashboards/claude-code-weekly.test.sh  # estático: dashboard da revisão semanal
+```
+
+- **Dashboard** `claude-code-weekly` (pasta `claude-code`, últimos 7 dias): custo estimado, sessões, tempo ativo, erros de
+  ferramenta, tokens e custo por modelo, custo por dia, custo e tokens por skill e por subagente (só as métricas trazem
+  essa atribuição), 10 tarefas mais demoradas (Tempo), ferramentas mais lentas, erros de ferramenta e de API, e a saúde da
+  coleta (spans por dia, fila, perdas). O custo é a **estimativa** do Claude Code; no plano por assinatura não é cobrança.
+- **Dados do smoke** (`service.version 0.0.0-smoke`, `model smoke-*`) são excluídos de todos os painéis.
+- **Sem ACL na pasta**: no Grafana OSS qualquer usuário consulta qualquer datasource (ADR-0001/0004); a proteção é o que o
+  Collector deixa gravar (risco residual no ADR-0006).
+- **Aplicação na máquina** (só com o pacote "turbinar" fechado): subir a stack acima, aplicar o bloco `env` do
+  `claude-config` (`settings/settings.json`) em `~/.claude/settings.json` e abrir uma sessão nova. Não rode o
+  `export.ps1` do `claude-config` antes disso: ele sobrescreveria o bloco `env` do repositório com o settings atual.
+- **Desligar**: remover o bloco `env` do settings (o Claude Code para de enviar) e `docker compose -f docker-compose.telemetry.yml down`.
+  Com o Collector parado o Claude Code continua funcionando normalmente (conferido na T07).
+- Revisar o volume de traces (painel "Spans por dia") ~2 semanas após a aplicação e decidir se o beta continua.
+
 ## Alertas como código (T14)
 
 `provisioning/alerting/{rules,contact-points,policies}.yaml` (arquivos nativos do Grafana; regras vêm com `provenance: file`, sem
@@ -340,6 +374,9 @@ de hoje, sem dado pessoal); a API de administração e o reload do Prometheus es
 ./tests/dashboards/api-health.test.sh       # [T17] dashboard Plataforma - Saúde das APIs e regras API fora x DNS
 ./scripts/smoke-graylog.sh                  # override GELF: logs do Grafana no Graylog, sem login/e-mail em claro (Graylog de pé)
 ./scripts/smoke-metrics.sh                  # stack de métricas: config, hardening, alvos e probe_success
+./scripts/smoke-telemetry.sh [--queue]      # [spec 002] telemetria do Claude Code: lista de permitidos, Graylog, Tempo, Prometheus e fila em disco
+./tests/telemetry/telemetry-config.test.sh  # [spec 002] estático: Collector, Tempo, compose, overrides e datasource
+./tests/dashboards/claude-code-weekly.test.sh  # [spec 002] dashboard Claude Code - Revisão semanal
 ./scripts/smoke-rabbitmq.sh                 # [ADR-0005] RabbitMQ: alvos UP, dashboards com dados, alertas e mutation check (broker de pé + override)
 ./tests/dashboards/rabbitmq.test.sh         # [ADR-0005] estático: dashboards oficiais, jobs, override e 13 regras
 ./scripts/smoke-backup.sh                   # backup/restore: cria estado de teste, backup, down -v do grafana, restore e confere
@@ -385,6 +422,7 @@ de hoje, sem dado pessoal); a API de administração e o reload do Prometheus es
 | `sonarqube` | SonarQube - Infra (`sonarqube-infra`) | logs (OpenSearch) |
 | `rabbitmq` | RabbitMQ - Visão geral (`rabbitmq-overview`), Alocadores de memória (`rabbitmq-memory-allocators`), Coletor de logs (`rabbitmq-log-shipper`) | Prometheus |
 | `graylog` | Graylog - Plataforma (`graylog-platform`) e Plataforma - Saúde das APIs (`api-health`) | logs (OpenSearch) e Prometheus |
+| `claude-code` | Claude Code - Revisão semanal (`claude-code-weekly`) | eventos (OpenSearch), Prometheus e Tempo |
 
 ## Riscos conhecidos e limitações
 

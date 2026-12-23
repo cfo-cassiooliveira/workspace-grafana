@@ -1,0 +1,19 @@
+# Datasource de traces: Grafana Tempo da telemetria do Claude Code (spec 002, ADR-0006), lido pela rede interna "traces"
+# (override docker-compose.traces.yml). Sem autenticação: o Tempo não publica porta no host e só o Collector e o Grafana
+# entram nessa rede. Sem o override, o datasource fica em erro e só o painel de tarefas mais demoradas é afetado.
+apiVersion: 1
+
+datasources:
+  - name: Tempo
+    uid: tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    isDefault: false
+    editable: false
+    jsonData:
+      # Sem grafo de serviços: o Tempo roda sem gerador de métricas (ADR-0006).
+      nodeGraph:
+        enabled: false
+      # Tempo máximo da requisição HTTP ao Tempo, em segundos.
+      timeout: 30

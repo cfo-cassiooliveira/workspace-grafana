@@ -1,0 +1,285 @@
+# OpenTelemetry Collector da telemetria do Claude Code (spec 002, ADR-0006).
+# Entrada: OTLP/HTTP do Claude Code, publicada só em 127.0.0.1:4318 (docker-compose.telemetry.yml).
+# Saídas: métricas -> Prometheus (scrape :8889), eventos -> Graylog (OTLP/gRPC + token), traces -> Tempo (OTLP/gRPC).
+# Privacidade (RN-01 a RN-03): o processor "redaction" só deixa passar os atributos da lista abaixo (fail-closed).
+# Atributo novo de versão futura do Claude Code é descartado até entrar aqui por PR, depois de conferir que não tem
+# conteúdo (prompt, comando, caminho, argumento, mensagem de erro) nem dado pessoal (e-mail, id de conta).
+
+extensions:
+  # Saúde do Collector, só nas redes internas (a imagem é distroless: sem shell para um healthcheck do Docker).
+  health_check:
+    endpoint: 0.0.0.0:13133
+  # Fila persistente dos exportadores: eventos e traces sobrevivem ao Graylog/Tempo fora e ao reinício do Collector.
+  file_storage/queue:
+    directory: /var/lib/otelcol/queue
+    create_directory: false
+    timeout: 10s
+    compaction:
+      on_start: true
+      on_rebound: true
+      directory: /var/lib/otelcol/queue
+      cleanup_on_start: true
+  # Token do input OpenTelemetry do Graylog, lido do ambiente (.env), nunca do arquivo.
+  bearertokenauth/graylog:
+    scheme: Bearer
+    token: ${env:OTEL_INPUT_TOKEN}
+
+receivers:
+  otlp:
+    protocols:
+      # Só HTTP: o Claude Code exporta em http/protobuf. O 0.0.0.0 é dentro do container; no host a porta fica em
+      # 127.0.0.1 (RN-05).
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # Primeiro da fila, para descartar carga antes de acumular (ordem recomendada pelo Collector).
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 150
+    spike_limit_mib: 40
+
+  redaction/allowlist:
+    allow_all_keys: false
+    # Silencioso: não acrescenta atributos com a lista do que foi removido.
+    summary: silent
+    allowed_keys:
+      # Recurso (sem host.name/host.id, desligados na origem).
+      - service.name
+      - service.version
+      - os.type
+      - os.version
+      - host.arch
+      - wsl.version
+      # Atributos padrão sem dado pessoal (fora: user.*, organization.id, workspace.host_paths, vcs.*).
+      - session.id
+      - prompt.id
+      - terminal.type
+      - app.entrypoint
+      - agent_id
+      - parent_agent_id
+      - workflow.run_id
+      - workflow.name
+      # Métricas.
+      - start_type
+      - type
+      - model
+      - query_source
+      - query_source_safe
+      - speed
+      - effort
+      - agent.name
+      - skill.name
+      - plugin.name
+      - marketplace.name
+      - mcp_server.name
+      - mcp_tool.name
+      - tool_name
+      - decision
+      - source
+      - language
+      # Eventos: identificação e correlação.
+      - event.name
+      - event.timestamp
+      - event.sequence
+      - message.uuid
+      - request_id
+      - client_request_id
+      - tool_use_id
+      # Eventos: medidas (tamanhos, contagens, durações, tokens e custo; nunca o conteúdo).
+      - prompt_length
+      - response_length
+      - duration_ms
+      - ttft_ms
+      - cost_usd
+      - cost_usd_micros
+      - input_tokens
+      - output_tokens
+      - cache_read_tokens
+      - cache_creation_tokens
+      - cache_creation_5m_tokens
+      - cache_creation_1h_tokens
+      - tool_input_size_bytes
+      - tool_result_size_bytes
+      - attempt
+      - total_attempts
+      - total_retry_duration_ms
+      - pre_tokens
+      - post_tokens
+      - total_tokens
+      - total_tool_uses
+      # Eventos: resultado e classificação por valores fechados (tipo de erro sim, mensagem de erro não).
+      - success
+      - status
+      - status_code
+      - request_status
+      - error_type
+      - error_name
+      - error_code
+      - error_category
+      - decision_type
+      - decision_source
+      - tool_source
+      - classifier_verdict
+      - permission_mode
+      - from_mode
+      - to_mode
+      - trigger
+      - category
+      - has_category
+      - has_explanation
+      - server_fallback_hop
+      - delivery.mode
+      - command_name
+      - command_source
+      - mcp_server_scope
+      - transport_type
+      - server_scope
+      - is_plugin
+      - plugin_id_hash
+      - skill.source
+      - skill.kind
+      - invocation_trigger
+      - mention_type
+      - auth_method
+      - action
+      - agent_type
+      - agent.source
+      - is_built_in
+      - is_async
+      - final_model
+      - model_swapped
+      - tool_class
+      - reason_type
+      - circuit_breaker
+      - rule_source
+      - grant_scope
+      - sandbox_enabled
+      - sandbox_violation_count
+      - hook_event
+      - hook_name
+      - hook_type
+      - hook_source
+      - num_hooks
+      - num_success
+      - num_blocking
+      - num_non_blocking_error
+      - num_cancelled
+      - total_duration_ms
+      # Spans (fora: user_prompt, new_context, system_reminders, system_prompt_preview, user_system_prompt,
+      # response.model_output, tool_input, file_path, full_command, bash_command, content, output, diff, error).
+      - span.type
+      - user_prompt_length
+      - interaction.sequence
+      - interaction.duration_ms
+      - parent.source
+      - llm_request.context
+      - first_content_ms
+      - error_class
+      - stop_reason
+      - refusal_category
+      - response.has_tool_call
+      - tool_name_safe
+      - bash_command_class
+      - bash_argv0
+      - skill_name
+      - subagent_type
+      - gen_ai.system
+      - gen_ai.request.model
+      - gen_ai.response.id
+      - gen_ai.response.finish_reasons
+      - gen_ai.tool.call.id
+
+  # Nas métricas o session.id criaria uma série nova por sessão; ele fica só nos eventos e nos traces.
+  transform/metrics_without_session:
+    error_mode: ignore
+    metric_statements:
+      - context: datapoint
+        statements:
+          - delete_key(datapoint.attributes, "session.id")
+
+exporters:
+  # O Prometheus raspa este endpoint. Os contadores ficam 8 dias em memória para cobrir dias com o Prometheus
+  # desligado; send_timestamps fica no padrão (false) para o Prometheus não descartar amostras como antigas.
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    metric_expiration: 192h
+
+  otlp_grpc/graylog:
+    endpoint: graylog:4317
+    # TLS obrigatório (o bearertokenauth recusa transporte sem cifra): valida o certificado do host "graylog" pela CA
+    # local gerada no ../graylog (certs/otel-ca.pem, montada só para leitura).
+    tls:
+      ca_file: /etc/otelcol-contrib/graylog-ca.pem
+      min_version: "1.3"
+    auth:
+      authenticator: bearertokenauth/graylog
+    timeout: 10s
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 60s
+      # Sem prazo: o item fica na fila em disco até o Graylog voltar ou a fila encher.
+      max_elapsed_time: 0s
+    sending_queue:
+      enabled: true
+      storage: file_storage/queue
+      sizer: items
+      # Limite da fila em registros de log (ordem de 100 MB em disco).
+      queue_size: 100000
+      batch:
+        flush_timeout: 5s
+        min_size: 500
+        max_size: 2000
+
+  otlp_grpc/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+    timeout: 10s
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 60s
+      max_elapsed_time: 0s
+    sending_queue:
+      enabled: true
+      storage: file_storage/queue
+      sizer: items
+      # Limite da fila em spans.
+      queue_size: 200000
+      batch:
+        flush_timeout: 5s
+        min_size: 500
+        max_size: 2000
+
+service:
+  extensions: [health_check, file_storage/queue, bearertokenauth/graylog]
+  telemetry:
+    logs:
+      level: info
+    metrics:
+      level: normal
+      readers:
+        # Métricas internas (fila, descartes, falhas de exportação) para o Prometheus, só na rede telemetry-metrics.
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888
+                # Contadores com o sufixo _total da convenção do Prometheus (o padrão do Collector o omite, e o
+                # PromQL avisa que a série "talvez não seja contador" em increase/rate).
+                without_type_suffix: false
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, redaction/allowlist, transform/metrics_without_session]
+      exporters: [prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, redaction/allowlist]
+      exporters: [otlp_grpc/graylog]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, redaction/allowlist]
+      exporters: [otlp_grpc/tempo]

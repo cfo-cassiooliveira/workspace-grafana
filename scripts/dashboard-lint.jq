@@ -9,6 +9,9 @@ def query_strings:
   [ (.. | objects | select(has("targets")) | .targets[]? | .. | strings),
     ((.templating // {}) | .. | strings), ((.annotations // {}) | .. | strings) ];
 def targets_list: [ .. | objects | select(has("targets")) | .targets[]? | objects ];
+# Alvos com o uid do datasource efetivo (_ds): o do próprio alvo ou, na falta, o do painel.
+def targets_with_ds: [ .. | objects | select(has("targets")) | . as $p | .targets[]? | objects
+  | . + {_ds: ((.datasource | objects | .uid) // ($p.datasource | objects | .uid) // "")} ];
 def datasources: [ .. | objects | select(has("datasource")) | .datasource ];
 input_filename as $f
 | (
@@ -29,8 +32,12 @@ input_filename as $f
       then "[panel-logs] painel do tipo logs é proibido (Viewer só vê agregações)" else empty end ),
   ( targets_list[] | .metrics[]? | objects | select((.type // "") | IN("raw_data", "raw_document", "logs"))
     | "[raw-metric] métrica (.type) devolve documentos brutos (só agregações são permitidas)" ),
-  ( targets_list[] | select(has("queryType") and .queryType != "lucene")
-    | "[query-type] queryType \"(.queryType)\" não é permitido (só lucene com agregações; PPL/lucene-raw leem documentos)" ),
+  # Tempo (spec 002): só busca TraceQL (lista de traces com nome e duração; os atributos já passaram pela lista de
+  # permitidos do Collector). Demais datasources: só lucene com agregações.
+  ( targets_with_ds[] | select(._ds == "tempo" and .queryType != "traceql")
+    | "[query-type] queryType \"\(.queryType)\" não é permitido no Tempo (só traceql)" ),
+  ( targets_with_ds[] | select(._ds != "tempo" and has("queryType") and .queryType != "lucene")
+    | "[query-type] queryType \"\(.queryType)\" não é permitido (só lucene com agregações; PPL/lucene-raw leem documentos)" ),
   ( query_strings | map(select(test(lgpd; "i") or test(lgpd_ip; "i"))) | unique[] | "[lgpd-field] consulta referencia campo pessoal: \(.)" ),
   "uid=\(.uid // "")"
 ) | "\($f)\t\(.)"

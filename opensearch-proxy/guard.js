@@ -5,7 +5,7 @@
 // atualização do plugin ou do OpenSearch (limites no ADR-0004).
 
 // Prefixos dos index sets de aplicação do Graylog (mesma lista do datasource; o lint-repo.sh confere a igualdade).
-const PREFIXES = ['cadastro', 'legado', 'keycloak', 'sonarqube', 'grafana', 'graylog'];
+const PREFIXES = ['cadastro', 'legado', 'keycloak', 'sonarqube', 'grafana', 'graylog', 'claudecode'];
 const INDEX_TOKEN = new RegExp('^(' + PREFIXES.join('|') + ')_[a-z0-9_*.-]*$');
 // Recusa barra no segmento de índice da URL; os tokens separados por vírgula são validados em validIndexList.
 const INDEX_LIST = /^[^/]+$/;

@@ -3,6 +3,7 @@
 > Herda a Constituição (`C:\Workspace\CLAUDE.md`) e o steering (`C:\Workspace\.claude\rules\`).
 > Projeto de infraestrutura (só `guard.js` do proxy e testes em JS; fora do Quality Gate do Sonar, ADR-0001 item 9): aplicam-se Art. I, IV, V, VI, X e XI.
 > Spec: `docs/specs/001-implantacao-grafana/summary.md` · ADRs **aceitos** em 2026-11-17: `docs/adr/0001`, `0002`, `0003`, `0004`.
+> Spec 002 (telemetria do Claude Code, em andamento): `docs/specs/002-telemetria-claude-code/summary.md` · ADR-0006 (Proposto).
 
 > Índice rápido: `docs/INDEX.md` · Referência (produto, stack, estrutura de arquivos, datasource/Graylog, regras detalhadas): `docs/reference.md`.
 
@@ -38,4 +39,8 @@ docker compose -f prometheus/docker-compose.metrics.yml -f prometheus/docker-com
 ./scripts/smoke-backup.sh                   # [T09] só o Grafana; backup/restore com `down -v` do projeto grafana
 ./scripts/smoke-restart.sh                  # [H1] reinício idempotente (qualquer stack do Grafana de pé)
 ./scripts/e2e.sh                           # [T15] E2E Playwright (Keycloak + Grafana de pé, sem Graylog)
+docker compose -f docker-compose.telemetry.yml up -d --wait   # [spec 002] Collector + Tempo (sempre ligados; exige ../graylog/certs e a rede observability)
+./scripts/smoke-telemetry.sh [--queue]       # [spec 002] telemetria ponta a ponta; --queue testa a fila em disco
+./tests/telemetry/telemetry-config.test.sh   # [spec 002] estático: Collector, Tempo, compose e overrides (claude/traces)
+./tests/dashboards/claude-code-weekly.test.sh   # [spec 002] dashboard da revisão semanal
 ```
