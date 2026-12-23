@@ -15,7 +15,7 @@ dashboard `claude-code-weekly` para a revisão semanal: tokens e custo, tarefas 
 `grafana-telemetry` (`docker-compose.telemetry.yml` + `telemetry/`); overrides `prometheus/docker-compose.claude.yml` e `docker-compose.traces.yml`;
 datasource `tempo`; prefixo `claudecode` no datasource e no proxy; input "OpenTelemetry gRPC (Claude Code)" no Graylog.
 
-**Estado das tarefas**: T01–T09 concluídas; T10 com docs e revisão feitas, falta o CI verde (depende de push). Tudo verificado localmente (branches `DEV-009` aqui, `DEV-015` no graylog,
-`DEV-008` no claude-config), sem commit. Falta: aplicar na máquina com o "turbinar" e a revisão do volume de traces.
+**Estado das tarefas**: T01–T10 concluídas, com CI verde nas branches `DEV-009` (aqui), `DEV-015` (graylog) e `DEV-008`
+(claude-config). Falta: mesclar e aplicar na máquina com o "turbinar" e revisar o volume de traces cerca de 2 semanas depois.
 
 Detalhes: [spec.md](spec.md) · [plan.md](plan.md) · [tasks.md](tasks.md)

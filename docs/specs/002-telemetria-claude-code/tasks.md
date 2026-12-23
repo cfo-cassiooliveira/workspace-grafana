@@ -90,7 +90,7 @@ Branches: `workspace-grafana` em `DEV-009`; `graylog` e `claude-config` na próx
     se o endpoint não for loopback ou se faltar alguma variável obrigatória
   - Pronto quando: testes do `claude-config` verdes; `~/.claude/settings.json` inalterado
 
-- [ ] **T10** — Documentação e fechamento
+- [x] **T10** — Documentação e fechamento
   - Depende de: T01–T09
   - Arquivos: `README.md` (subida, ordem das redes, roteiro de aplicação), `CLAUDE.md` (comandos), `docs/adr/0006`,
     `docs/INDEX.md`, `summary.md` desta spec
@@ -99,7 +99,7 @@ Branches: `workspace-grafana` em `DEV-009`; `graylog` e `claude-config` na próx
 
 ## Definition of Done da feature
 
-- [ ] Todos os critérios de aceite da spec cobertos por lint, teste ou smoke
-- [ ] CI verde nos três repositórios (projeto fora do Quality Gate do Sonar pelo ADR-0001 item 9)
-- [ ] Revisão via skill `code-review-qa` sem itens bloqueantes
-- [ ] Nada aplicado em `~/.claude` nem mesclado na `master` antes do "turbinar"
+- [x] Todos os critérios de aceite da spec cobertos por lint, teste ou smoke
+- [x] CI verde nos três repositórios (projeto fora do Quality Gate do Sonar pelo ADR-0001 item 9)
+- [x] Revisão via skill `code-review-qa` sem itens bloqueantes
+- [x] Nada aplicado em `~/.claude` nem mesclado na `master` antes do "turbinar"
